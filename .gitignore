@@ -1,0 +1,34 @@
+# Only explicitly reviewed project files belong in Git.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/AGENTS.md
+!/docs/
+!/tools/
+!/tests/
+!/scripts/
+/scripts/*
+!/scripts/setup.sh
+/docs/*
+!/docs/*.md
+/tools/*
+!/tools/*.py
+/tests/*
+!/tests/test_*.py
+
+# Defence in depth for local operational data.
+local/
+evidence/
+.env*
+.ssh/
+*.key
+*.pem
+*.p12
+*.pfx
+*.ppk
+id_*
+*known_hosts*
+*authorized_keys*
+*.log
+__pycache__/
