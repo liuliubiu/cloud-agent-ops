@@ -16,6 +16,9 @@ KEY = "ssh-ed25519 " + base64.b64encode(
 ENV = dict(OPS_ALIAS="fixture-1", OPS_HOST="100.64.0.7", OPS_HOST_KEY=KEY, OPS_USER="fixture_user")
 STATUS = (b"account=fixture_user\nuptime_seconds=471\nmemory_available_mib=32\n"
           b"root_available_mib=100\nload_1m_5m_15m=0.1,0.2,0.3\nother=hidden\n")
+HEALTH = (STATUS + b"profile=health\ncpu_busy_pct=30.5\nswap_total_mib=64\nswap_free_mib=64\n")
+JOURNAL = (b"journal_errors_1h=1001\njournal_ssh_errors_1h=0\n"
+           b"journal_vpn_errors_1h=2\njournal_age_seconds=300\n")
 
 
 class ConfigTests(unittest.TestCase):
@@ -25,7 +28,10 @@ class ConfigTests(unittest.TestCase):
                              (host, KEY, "fixture_user"))
 
     def test_reject_before_launch(self):
-        for args in ([], ["Fixture-1"], ["fixture-1", "extra"], ["--help"]):
+        for args in ([], ["Fixture-1"], ["fixture-1", "extra"], ["--help"],
+                     ["Fixture-1", "health"], ["fixture-1", "HEALTH"],
+                     ["fixture-1", "health", "22"], ["fixture-1", "health;extra"],
+                     ["fixture-1", "health\n"], ["fixture-1", "health extra"]):
             with self.assertRaises(client.Failure):
                 client.validate(args, ENV)
         invalid = {
@@ -73,7 +79,8 @@ class ProxyTests(unittest.TestCase):
 
 
 class RequestTests(unittest.TestCase):
-    def run_mock(self, code=0, out=STATUS, err=b"", stage="CONNECT 200", timeout=False):
+    def run_mock(self, code=0, out=STATUS, err=b"", stage="CONNECT 200", timeout=False,
+                 health=False):
         stdout, stderr = io.StringIO(), io.StringIO()
         proc = Mock(pid=12345, returncode=code)
         streams = {10: io.BytesIO(out), 11: io.BytesIO(err)}
@@ -87,7 +94,7 @@ class RequestTests(unittest.TestCase):
 
         def launch(cmd, **kwargs):
             self.assertEqual(cmd[:4], ["ssh", "-F", "none", "-T"])
-            self.assertEqual(cmd[-2:], ["fixture_user@100.64.0.7", "status"])
+            self.assertEqual(cmd[-2:], ["fixture_user@100.64.0.7", "health" if health else "status"])
             self.assertEqual(cmd[cmd.index("-p") + 1], "22")
             for option in ("StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519",
                            "IdentityAgent=none", "IdentityFile=none", "PubkeyAuthentication=no",
@@ -110,13 +117,14 @@ class RequestTests(unittest.TestCase):
             return contextlib.nullcontext(proc)
 
         with patch.dict(os.environ, ENV, clear=True), patch.object(client.sys, "platform", "linux"), \
-                patch.object(subprocess, "Popen", side_effect=launch), \
+                patch.object(subprocess, "Popen", side_effect=launch) as popen, \
                 patch.object(client.selectors, "DefaultSelector", return_value=contextlib.nullcontext(pipes)), \
                 patch.object(os, "read", side_effect=lambda fd, n: streams[fd].read(n)), \
                 patch.object(os, "killpg", create=True) as kill, \
                 patch.object(client.signal, "SIGKILL", 9, create=True), \
                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            rc = client.main(["fixture-1"])
+            rc = client.main(["fixture-1", "health"] if health else ["fixture-1"])
+        popen.assert_called_once()
         self.assertFalse(self.work.exists())
         if timeout or len(out) + len(err) > 65536:
             kill.assert_called_once_with(proc.pid, 9)
@@ -141,6 +149,57 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(out, "CONNECT 200\nSSH 0\nuptime_seconds=471\nmemory_available_mib=32\n"
                               "root_available_mib=100\nload_1m_5m_15m=0.1,0.2,0.3\n")
 
+    def test_health_success_and_redaction(self):
+        extra = (b"root_used_pct=100.0\nservices_running=10\nservices_failed=0\n"
+                 b"interfaces_total=4\ninterfaces_up=3\ntcp_listen_count=2\nudp_bound_count=0\n"
+                 b"tcp_ports=1,65535\ntcp_ports_truncated=0\nudp_ports=none\nudp_ports_truncated=0\n"
+                 b"ssh_state=active\nvpn_state=unknown\ndocker_state=not_found\n" + JOURNAL)
+        for metrics in (b"", extra):
+            raw = HEALTH + metrics + b"raw_log=hidden\n"
+            rc, out, err = self.run_mock(health=True, out=raw)
+            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(out, "CONNECT 200\nSSH 0\nuptime_seconds=471\nmemory_available_mib=32\n"
+                             "root_available_mib=100\nload_1m_5m_15m=0.1,0.2,0.3\n"
+                             "cpu_busy_pct=30.5\nswap_total_mib=64\nswap_free_mib=64\n"
+                             + metrics.decode("ascii"))
+        self.assertEqual(self.run_mock(out=STATUS + extra), self.run_mock())
+
+    def test_health_fields_fail_closed(self):
+        for raw in (HEALTH.replace(b"cpu_busy_pct", b"other"),
+                    HEALTH.replace(b"swap_total_mib", b"other"),
+                    HEALTH.replace(b"swap_free_mib", b"other"),
+                    HEALTH.replace(b"free_mib=64", b"free_mib=65"),
+                    HEALTH.replace(b"30.5", b"100.1"),
+                    HEALTH + b"interfaces_total=1\ninterfaces_up=2\n",
+                    HEALTH + b"ssh_state=active\nssh_state=failed\n",
+                    HEALTH + JOURNAL.replace(b"=300", b"=301"),
+                    HEALTH + JOURNAL.replace(b"=1001", b"=1002"),
+                    HEALTH + JOURNAL.replace(b"journal_age_seconds", b"other")):
+            rc, out, err = self.run_mock(health=True, out=raw)
+            self.assertEqual((rc, out), (1, "CONNECT 200\nSSH 0\n"))
+            self.assertIn("Status:", err)
+
+    def test_health_metric_formats(self):
+        ports = ",".join(str(i) for i in range(1, 33))
+        for value in ("0", "0.1", "99.9", "100", "100.0"):
+            self.assertTrue(client.valid_metric("cpu_busy_pct", value))
+        self.assertTrue(client.valid_metric("udp_ports", ports))
+        for name, values in {
+            "root_used_pct": ["-1", "101", "2.00", "1e1", "100.1", "99%"],
+            "tcp_ports": ["", "0", "65536", "01", "1,", "1, 2", "127.0.0.1:22", ports + ",33"],
+            "udp_ports": ["none,1", "hidden", "1-2"],
+            "tcp_ports_truncated": ["2", "true", "00"],
+            "udp_ports_truncated": ["-1"],
+            "services_failed": ["-1", "1.0", "9" * 21],
+            "ssh_state": ["ACTIVE", "hidden", "failed hidden"],
+            "docker_state": ["running"],
+            "vpn_state": ["online"],
+        }.items():
+            for value in values:
+                raw = HEALTH + f"{name}={value}\n".encode("ascii")
+                with self.subTest(name=name, value=value), self.assertRaises(client.Failure):
+                    client.parse_status(raw, ENV["OPS_USER"], health=True)
+
     def test_failure_layers_and_timeout(self):
         for options, expected in [
             (dict(stage="CONNECT rejected: HTTP 403"), "HTTP 403"),
@@ -154,6 +213,19 @@ class RequestTests(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertNotIn("uptime_seconds", out)
             self.assertIn(expected, err)
+
+    def test_profile_mismatch_never_retries(self):
+        for health, raw in ((False, HEALTH), (True, STATUS),
+                            (True, HEALTH.replace(b"=health", b"=hidden")),
+                            (True, HEALTH + b"profile=health\n"),
+                            (True, HEALTH.replace(b"fixture_user", b"other")),
+                            (True, HEALTH.replace(b"uptime_seconds", b"unexpected")),
+                            (True, HEALTH.replace(b"471", b"-1"))):
+            rc, out, err = self.run_mock(out=raw, health=health)
+            self.assertEqual((rc, out), (1, "CONNECT 200\nSSH 0\n"))
+            self.assertIn("Status:", err)
+        rc, out, err = self.run_mock(code=1, out=HEALTH, health=True)
+        self.assertEqual((rc, out, err), (1, "CONNECT 200\n", "SSH: health request failed\n"))
 
     def test_invalid_status_never_prints_partial_metrics(self):
         for raw in (STATUS.replace(b"fixture_user", b"other"), STATUS.replace(b"471", b"-1"),

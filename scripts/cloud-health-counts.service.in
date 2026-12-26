@@ -1,0 +1,32 @@
+[Unit]
+Description=Publish bounded journal priority counts for read-only health queries
+After=systemd-journald.service
+After=systemd-tmpfiles-setup.service
+ConditionPathExists=/run/cloud-health-metrics/counts
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=cloud-health-counts
+SupplementaryGroups=systemd-journal
+UMask=0027
+ExecStart=/usr/bin/python3 -ISB /usr/local/lib/cloud-health/journal_counts.py
+TimeoutStartSec=20
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=96M
+TasksMax=8
+Nice=10
+StandardOutput=file:/run/cloud-health-metrics/counts
+StandardError=null

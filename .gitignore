@@ -10,6 +10,9 @@
 !/scripts/
 /scripts/*
 !/scripts/setup.sh
+!/scripts/cloud-health-counts.service.in
+!/scripts/cloud-health-counts.timer
+!/scripts/cloud-health-counts.conf.in
 /docs/*
 !/docs/*.md
 /tools/*

@@ -38,7 +38,7 @@
 
 ## 4. 如何选择 SSH 路径
 
-若目标已配置 Tailscale SSH 和受限的 `status` 入口，直接使用[只读状态查询](status.md)。该客户端内置 HTTP CONNECT，仅支持下面的直连模式，不提供通用 SSH 或跳板功能。
+若目标已配置 Tailscale SSH 和受限的 `status` 入口，直接使用[只读状态查询](status.md)。需要更多只读指标时参阅[扩展巡检](health.md)。该客户端内置 HTTP CONNECT，仅支持下面的直连模式，不提供通用 SSH 或跳板功能。
 
 托管 Tailscale 在云代理上运行，工作区无需出现 `tailscale0`。不能用本地网卡、`ping` 或工具是否已安装来判定 VPN 状态。优先参考当前运行环境的网络说明。
 

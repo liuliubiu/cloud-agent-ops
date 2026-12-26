@@ -1,0 +1,2 @@
+d /run/cloud-health-metrics 0750 root @READ_GROUP@ -
+f /run/cloud-health-metrics/counts 0640 root @READ_GROUP@ -
