@@ -38,6 +38,8 @@
 
 ## 4. 如何选择 SSH 路径
 
+若目标已配置 Tailscale SSH 和受限的 `status` 入口，直接使用[只读状态查询](status.md)。该客户端内置 HTTP CONNECT，仅支持下面的直连模式，不提供通用 SSH 或跳板功能。
+
 托管 Tailscale 在云代理上运行，工作区无需出现 `tailscale0`。不能用本地网卡、`ping` 或工具是否已安装来判定 VPN 状态。优先参考当前运行环境的网络说明。
 
 - **直连模式** 由 SSH 客户端通过平台允许的 HTTP CONNECT 通道访问已加入 Tailscale 的目标。平台使用 `proxy:8088` 时，可以由支持 CONNECT 的工具（例如带 PROXY 支持的 socat）向代理传递实际目标主机名和端口，由代理解析名称。使用平台允许的执行上下文，保留原始主机名用于 SSH 验证。

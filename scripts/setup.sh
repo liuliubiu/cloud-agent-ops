@@ -22,10 +22,5 @@ if [[ -z "$python_bin" ]]; then
   exit 1
 fi
 printf '%s\n' 'Found git, ssh and Python 3.9+.'
-if command -v socat >/dev/null 2>&1; then
-  printf '%s\n' 'Found socat. CONNECT support has not been verified.'
-else
-  printf '%s\n' 'Optional socat missing. Review docs/cloud.md before using SSH over CONNECT.'
-fi
 "$python_bin" -E -s -B -m unittest discover -s tests -v
 printf '%s\n' 'Offline checks passed. VPN, reachability and SSH authentication remain unverified.'
