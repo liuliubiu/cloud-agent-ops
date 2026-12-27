@@ -152,7 +152,6 @@ class RequestTests(unittest.TestCase):
     def test_health_success_and_redaction(self):
         extra = (b"root_used_pct=100.0\nservices_running=10\nservices_failed=0\n"
                  b"interfaces_total=4\ninterfaces_up=3\ntcp_listen_count=2\nudp_bound_count=0\n"
-                 b"tcp_ports=1,65535\ntcp_ports_truncated=0\nudp_ports=none\nudp_ports_truncated=0\n"
                  b"ssh_state=active\nvpn_state=unknown\ndocker_state=not_found\n" + JOURNAL)
         for metrics in (b"", extra):
             raw = HEALTH + metrics + b"raw_log=hidden\n"
@@ -163,6 +162,17 @@ class RequestTests(unittest.TestCase):
                              "cpu_busy_pct=30.5\nswap_total_mib=64\nswap_free_mib=64\n"
                              + metrics.decode("ascii"))
         self.assertEqual(self.run_mock(out=STATUS + extra), self.run_mock())
+
+    def test_legacy_port_details_are_ignored(self):
+        counts = b"tcp_listen_count=2\nudp_bound_count=1\n"
+        legacy = (b"tcp_ports=1,65535\ntcp_ports_truncated=0\n"
+                  b"udp_ports=12345\nudp_ports_truncated=0\n")
+        raw = HEALTH + counts
+        self.assertEqual(client.parse_status(raw + legacy, ENV["OPS_USER"], health=True),
+                         client.parse_status(raw, ENV["OPS_USER"], health=True))
+        self.assertEqual(self.run_mock(health=True, out=raw + legacy),
+                         self.run_mock(health=True, out=raw))
+        self.assertEqual(self.run_mock(out=STATUS + legacy), self.run_mock())
 
     def test_health_fields_fail_closed(self):
         for raw in (HEALTH.replace(b"cpu_busy_pct", b"other"),
@@ -180,16 +190,12 @@ class RequestTests(unittest.TestCase):
             self.assertIn("Status:", err)
 
     def test_health_metric_formats(self):
-        ports = ",".join(str(i) for i in range(1, 33))
         for value in ("0", "0.1", "99.9", "100", "100.0"):
             self.assertTrue(client.valid_metric("cpu_busy_pct", value))
-        self.assertTrue(client.valid_metric("udp_ports", ports))
         for name, values in {
             "root_used_pct": ["-1", "101", "2.00", "1e1", "100.1", "99%"],
-            "tcp_ports": ["", "0", "65536", "01", "1,", "1, 2", "127.0.0.1:22", ports + ",33"],
-            "udp_ports": ["none,1", "hidden", "1-2"],
-            "tcp_ports_truncated": ["2", "true", "00"],
-            "udp_ports_truncated": ["-1"],
+            "tcp_listen_count": ["", "1,2", "-1", "127.0.0.1:22"],
+            "udp_bound_count": ["none", "1-2", "hidden"],
             "services_failed": ["-1", "1.0", "9" * 21],
             "ssh_state": ["ACTIVE", "hidden", "failed hidden"],
             "docker_state": ["running"],

@@ -43,27 +43,20 @@ class PortTests(unittest.TestCase):
         return io.StringIO("header\n" + "".join(
             f"0: hidden:{port:04X} hidden:0000 {state} hidden\n" for port, state in rows))
 
-    def test_tcp_unique_sorted_and_bounded_across_address_families(self):
+    def test_tcp_only_counts_unique_ports_across_address_families(self):
         for count in (32, 33):
             ipv4 = self.socket_table([(i, "0A") for i in range(count - 1, 0, -1)]
                                      + [(0, "0A"), (34, "01")])
             ipv6 = self.socket_table([(1, "0A"), (count, "0A")])
             with patch.object(Path, "exists", return_value=True), \
                     patch.object(Path, "open", side_effect=[ipv4, ipv6]):
-                self.assertEqual(health.ports("tcp"), {
-                    "tcp_listen_count": count,
-                    "tcp_ports": ",".join(map(str, range(1, 33))),
-                    "tcp_ports_truncated": int(count > 32),
-                })
+                self.assertEqual(health.ports("tcp"), {"tcp_listen_count": count})
 
     def test_udp_no_ipv6_and_no_connected_sockets(self):
-        for rows, expected in (([], "none"), ([(65535, "07"), (1, "01")], "65535")):
+        for rows, expected in (([], 0), ([(65535, "07"), (1, "01")], 1)):
             with patch.object(Path, "exists", return_value=False), \
                     patch.object(Path, "open", return_value=self.socket_table(rows)):
-                self.assertEqual(health.ports("udp"), {
-                    "udp_bound_count": int(bool(rows)), "udp_ports": expected,
-                    "udp_ports_truncated": 0,
-                })
+                self.assertEqual(health.ports("udp"), {"udp_bound_count": expected})
 
 
 class JournalTests(unittest.TestCase):

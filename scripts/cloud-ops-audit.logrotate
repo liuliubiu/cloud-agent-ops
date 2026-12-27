@@ -1,0 +1,10 @@
+/var/log/cloud-ops-audit/events.log {
+    daily
+    rotate 30
+    maxage 30
+    ifempty
+    compress
+    delaycompress
+    missingok
+    create 0600 root root
+}

@@ -12,6 +12,9 @@
 !/scripts/setup.sh
 !/scripts/cloud-health-counts.service.in
 !/scripts/cloud-health-counts.timer
+!/scripts/cloud-ops-audit.socket.in
+!/scripts/cloud-ops-audit@.service.in
+!/scripts/cloud-ops-audit.logrotate
 !/scripts/cloud-health-counts.conf.in
 /docs/*
 !/docs/*.md

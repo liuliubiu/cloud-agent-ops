@@ -1,0 +1,14 @@
+[Unit]
+Description=Local restricted query audit endpoint
+
+[Socket]
+ListenStream=/run/cloud-ops-audit.sock
+SocketUser=root
+SocketGroup=@READ_GROUP@
+SocketMode=0660
+RemoveOnStop=yes
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

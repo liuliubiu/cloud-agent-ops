@@ -194,8 +194,7 @@ JOURNAL = ("journal_errors_1h", "journal_ssh_errors_1h", "journal_vpn_errors_1h"
            "journal_age_seconds")
 HEALTH_METRICS = METRICS + HEALTH_REQUIRED + (
     "root_used_pct", "services_running", "services_failed", "interfaces_total",
-    "interfaces_up", "tcp_listen_count", "udp_bound_count", "tcp_ports",
-    "tcp_ports_truncated", "udp_ports", "udp_ports_truncated",
+    "interfaces_up", "tcp_listen_count", "udp_bound_count",
 ) + STATES + JOURNAL
 
 
@@ -208,15 +207,6 @@ def valid_metric(name, value):
     if name in STATES:
         return value in {"active", "inactive", "failed", "activating", "deactivating",
                          "reloading", "not_found", "unknown"}
-    if name in ("tcp_ports", "udp_ports"):
-        if value == "none":
-            return True
-        ports = value.split(",", 32)
-        return len(ports) <= 32 and all(
-            re.fullmatch(r"[1-9][0-9]{0,4}", port) and int(port) <= 65535
-            for port in ports)
-    if name in ("tcp_ports_truncated", "udp_ports_truncated"):
-        return value in ("0", "1")
     if not re.fullmatch(r"[0-9]{1,20}", value):
         return False
     if name in JOURNAL:

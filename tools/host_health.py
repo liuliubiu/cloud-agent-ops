@@ -55,11 +55,8 @@ def ports(proto):
                     port = int(row[1].split(":")[1], 16)
                     if port:
                         selected.add(port)
-    return {
-        "tcp_listen_count" if proto == "tcp" else "udp_bound_count": len(selected),
-        proto + "_ports": ",".join(map(str, sorted(selected)[:32])) or "none",
-        proto + "_ports_truncated": int(len(selected) > 32),
-    }
+    metric = "tcp_listen_count" if proto == "tcp" else "udp_bound_count"
+    return {metric: len(selected)}
 
 
 def systemctl(*args):

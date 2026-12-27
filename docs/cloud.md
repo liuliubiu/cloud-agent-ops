@@ -46,6 +46,6 @@
 - **跳板模式** 将上述代理传输配置在跳板机的独立 SSH 配置段，最终目标使用 `ProxyJump`，由跳板机发起到指定内网地址的连接。分别校验两台主机，不向跳板机复制目标私钥。不要在同一目标上混用 `ProxyCommand` 和 `ProxyJump`。
 - **失败处理** 连接被拒时，核对实例版本、VPN 注册、TCP 许可、Tailscale 策略和监听状态。无法确认代理能力或缺少受控 SSH 身份时停在当前层，不尝试其他公网地址。
 
-后续参考 [接入与回退方案](access-plan.md) 和 [主机检查表](baseline.md)。平台入口和密钥选项以当前产品界面为准。
+受限登录入口可按[审计和紧急撤权](audit.md)配置。后续参考 [接入与回退方案](access-plan.md) 和 [主机检查表](baseline.md)。平台入口和密钥选项以当前产品界面为准。
 
 相关资料：[Codex Cloud 环境](https://developers.openai.com/codex/cloud/environments/)、[Tailscale 注册密钥](https://tailscale.com/kb/1085/auth-keys)、[Tailscale 权限策略](https://tailscale.com/kb/1018/acls)。

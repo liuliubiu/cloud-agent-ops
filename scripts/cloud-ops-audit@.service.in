@@ -1,0 +1,27 @@
+[Unit]
+Description=Append one validated read-only query event
+
+[Service]
+ExecStart=/usr/bin/python3 -ISB /usr/local/lib/cloud-health/audit_sink.py @UID@ @ALIAS@
+StandardInput=socket
+StandardOutput=append:/var/log/cloud-ops-audit/events.log
+StandardError=null
+DynamicUser=yes
+User=cloud-ops-writer
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=48M
+TasksMax=4
+RuntimeMaxSec=5s
